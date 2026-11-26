@@ -75,9 +75,11 @@ class TestSalesRepApiOnboarding(unittest.TestCase):
         unauth_api = client.get("/api/admin/customers")
         self.assertEqual(unauth_api.status_code, 401)
 
-        # Standard USER (even on BUSINESS tier) -> 403 Forbidden
+        # Standard USER (even on BUSINESS tier) -> 303 redirect on HTML page, 403 Forbidden on JSON API
         biz_user_hdrs, _, _ = self._new_acct(role="USER", tier="BUSINESS", prefix="non_admin")
-        self.assertEqual(client.get("/console/admin", headers=biz_user_hdrs).status_code, 403)
+        non_admin_page = client.get("/console/admin", headers=biz_user_hdrs, follow_redirects=False)
+        self.assertEqual(non_admin_page.status_code, 303)
+        self.assertIn("/console/account?notice=admin_required", non_admin_page.headers["location"])
         self.assertEqual(client.get("/api/admin/customers", headers=biz_user_hdrs).status_code, 403)
 
         # ADMIN -> 200 OK
@@ -241,7 +243,7 @@ class TestSalesRepApiOnboarding(unittest.TestCase):
         self.assertIn('id="api-guided-checklist-card"', acc_html)
         self.assertIn('id="btn-verify-api-readiness"', acc_html)
         self.assertIn('id="btn-copy-it-handoff"', acc_html)
-        self.assertIn('id="admin-onboarding-desk-link"', acc_html)
+        self.assertIn('id="admin-onboarding-desk-container"', acc_html)
 
 
 if __name__ == "__main__":

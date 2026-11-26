@@ -11,6 +11,45 @@
  */
 
 (function () {
+  // Shared HTML escaping utility to prevent DOM/stored XSS in innerHTML sinks
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+  window.escapeHtml = escapeHtml;
+
+  // Automatically attach X-CSRF-Token from quotelytics_csrf cookie on same-origin mutating fetch() calls
+  if (typeof window.fetch === 'function' && !window.__QUOTELYTICS_CSRF_FETCH_WRAPPED__) {
+    const _origFetch = window.fetch.bind(window);
+    window.__QUOTELYTICS_CSRF_FETCH_WRAPPED__ = true;
+    window.fetch = function (input, init) {
+      try {
+        const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+        const urlStr = typeof input === 'string' ? input : (input && input.url) || '';
+        const isSameOrigin = urlStr.startsWith('/') || urlStr.startsWith(window.location.origin);
+        if (isSameOrigin && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+          const match = document.cookie.match(/(?:^|;\s*)quotelytics_csrf=([^;]+)/);
+          if (match && match[1]) {
+            const nextInit = Object.assign({}, init || {});
+            const headers = new Headers(nextInit.headers || (input && input.headers) || undefined);
+            if (!headers.has('X-CSRF-Token')) {
+              headers.set('X-CSRF-Token', decodeURIComponent(match[1]));
+            }
+            nextInit.headers = headers;
+            return _origFetch(input, nextInit);
+          }
+        }
+      } catch (e) {
+        // Fallback to native fetch if header wrapping fails
+      }
+      return _origFetch(input, init);
+    };
+  }
+
   // 1. Inject Global Modals Container if not present
   function injectModals() {
     if (document.getElementById('quotelytics-global-chrome-modals')) return;
@@ -549,8 +588,8 @@ print(response.json())</pre>
                   <span>Go to Console</span>
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
                 </a>
-                <a href="/console/account" class="w-7 h-7 rounded-full bg-red-100 text-red-700 border border-red-200 flex items-center justify-center font-bold text-xs" title="${userName}">
-                  ${initials}
+                <a href="/console/account" class="w-7 h-7 rounded-full bg-red-100 text-red-700 border border-red-200 flex items-center justify-center font-bold text-xs" title="${escapeHtml(userName)}">
+                  ${escapeHtml(initials)}
                 </a>
               `;
             }
@@ -693,7 +732,7 @@ print(response.json())</pre>
     toast.className += ' ' + typeClasses;
     toast.innerHTML = `
       <span class="w-5 h-5 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 bg-white/20">${icon}</span>
-      <div class="flex-1 font-medium pt-0.5">${message}</div>
+      <div class="flex-1 font-medium pt-0.5">${escapeHtml(message)}</div>
       <button type="button" aria-label="Close notification" class="text-white/60 hover:text-white transition-colors cursor-pointer leading-none pl-1" onclick="this.parentElement.remove()"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
     `;
 

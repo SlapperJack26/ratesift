@@ -1,6 +1,7 @@
 """Shared authentication, cookie, and template dependencies for routers."""
 import os
 import re
+import secrets
 from typing import Dict, List, Optional, Tuple
 from fastapi import HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
@@ -26,7 +27,7 @@ def should_set_secure_cookie(request: Optional[Request] = None) -> bool:
 
 
 def set_session_cookies(response: Response, token: str, request: Optional[Request] = None) -> None:
-    """Set HttpOnly session cookies on the response."""
+    """Set HttpOnly session cookies and a double-submit CSRF cookie on the response."""
     secure_flag = should_set_secure_cookie(request)
     for cookie_key in SESSION_COOKIE_NAMES:
         response.set_cookie(
@@ -37,12 +38,21 @@ def set_session_cookies(response: Response, token: str, request: Optional[Reques
             samesite="lax",
             secure=secure_flag,
         )
+    response.set_cookie(
+        key="quotelytics_csrf",
+        value=secrets.token_urlsafe(32),
+        max_age=30 * 86400,
+        httponly=False,
+        samesite="lax",
+        secure=secure_flag,
+    )
 
 
 def clear_session_cookies(response: Response) -> None:
-    """Delete session cookies from the response."""
+    """Delete session and CSRF cookies from the response."""
     for cookie_key in SESSION_COOKIE_NAMES:
         response.delete_cookie(key=cookie_key)
+    response.delete_cookie(key="quotelytics_csrf")
 
 
 def get_current_user_from_request(request: Request) -> Optional[dict]:

@@ -517,14 +517,20 @@ def analyze_excel_sheet(
             dim_coord = f"{sheet_title}!{get_column_letter(d_cell.column)}{excel_row_num}"
         else:
             if col_map["length"] is not None and col_map["length"] < len(row_cells):
-                try: dim_l = float(re.sub(r'[^\d.]', '', str(row_cells[col_map["length"]].value)))
-                except Exception: pass
+                try:
+                    dim_l = float(re.sub(r'[^\d.]', '', str(row_cells[col_map["length"]].value)))
+                except (ValueError, TypeError):
+                    dim_l = None
             if col_map["width"] is not None and col_map["width"] < len(row_cells):
-                try: dim_w = float(re.sub(r'[^\d.]', '', str(row_cells[col_map["width"]].value)))
-                except Exception: pass
+                try:
+                    dim_w = float(re.sub(r'[^\d.]', '', str(row_cells[col_map["width"]].value)))
+                except (ValueError, TypeError):
+                    dim_w = None
             if col_map["height"] is not None and col_map["height"] < len(row_cells):
-                try: dim_h = float(re.sub(r'[^\d.]', '', str(row_cells[col_map["height"]].value)))
-                except Exception: pass
+                try:
+                    dim_h = float(re.sub(r'[^\d.]', '', str(row_cells[col_map["height"]].value)))
+                except (ValueError, TypeError):
+                    dim_h = None
 
         # Resolve Accessorials
         acc_list = []

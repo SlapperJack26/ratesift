@@ -1,5 +1,6 @@
 import os
 import io
+import hmac
 import json
 import uuid
 import re
@@ -112,6 +113,53 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_CSRF_EXEMPT_PATHS = {
+    "/api/billing/webhook",
+    "/api/auth/login",
+    "/api/auth/register",
+    "/api/auth/forgot-password",
+    "/api/auth/reset-password",
+}
+
+
+@app.middleware("http")
+async def security_and_csrf_middleware(request: Request, call_next):
+    """Enforces uniform CSRF on cookie-authenticated mutations (in prod/enabled mode) and sets HTTP security headers."""
+    enforce_csrf = (
+        os.getenv("APP_ENV", "").lower() == "production"
+        or os.getenv("ENABLE_FAILSAFE_CSRF", "false").lower() == "true"
+    )
+    if (
+        enforce_csrf
+        and request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and request.url.path not in _CSRF_EXEMPT_PATHS
+        and "x-api-key" not in request.headers
+        and not (request.headers.get("authorization") or "").lower().startswith("bearer ")
+        and request.cookies.get("quotelytics_session")
+    ):
+        cookie_token = request.cookies.get("quotelytics_csrf") or ""
+        header_token = request.headers.get("X-CSRF-Token") or ""
+        if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
+            return JSONResponse(status_code=403, content={"detail": "CSRF verification failed."})
+
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    )
+    is_https = (
+        os.getenv("APP_ENV", "").lower() == "production"
+        or request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    )
+    if is_https:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
 
 app.include_router(failsafe_router)
 app.include_router(failsafe_router, prefix="/api/failsafe")
@@ -1893,7 +1941,7 @@ def api_quote_client_proposal_preview(
 
     from services.proposal_service import build_client_proposal_data
     proposal = build_client_proposal_data(
-        quote_data=payload.dict(),
+        quote_data=payload.model_dump(),
         client_name=payload.client_name or "Client Partner",
         broker_info=broker_info,
         markup_pct=markup,
@@ -1907,7 +1955,7 @@ def api_quote_client_proposal_preview(
     save_proposal_quote_item(
         user_id=user_id,
         proposal=proposal,
-        quote_data=payload.dict()
+        quote_data=payload.model_dump()
     )
 
     return {"status": "success", "proposal": proposal}
@@ -1963,7 +2011,7 @@ def api_quote_client_proposal_excel(
 
     from services.proposal_service import build_client_proposal_data, generate_proposal_excel_workbook
     proposal = build_client_proposal_data(
-        quote_data=payload.dict(),
+        quote_data=payload.model_dump(),
         client_name=payload.client_name or "Client Partner",
         broker_info=broker_info,
         markup_pct=markup,
@@ -1975,7 +2023,7 @@ def api_quote_client_proposal_excel(
     save_proposal_quote_item(
         user_id=user_id,
         proposal=proposal,
-        quote_data=payload.dict()
+        quote_data=payload.model_dump()
     )
 
     wb_bytes = generate_proposal_excel_workbook(proposal)

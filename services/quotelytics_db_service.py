@@ -181,6 +181,9 @@ def _ensure_schema_migrated(conn: sqlite3.Connection):
 def get_connection():
     conn = sqlite3.connect(resolve_db_file(), timeout=30.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=30000")
+    conn.execute("PRAGMA foreign_keys=ON")
     try:
         _ensure_schema_migrated(conn)
     except Exception:

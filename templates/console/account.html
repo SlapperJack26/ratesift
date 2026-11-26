@@ -1046,6 +1046,8 @@
           const tbody = document.getElementById('team-table-body');
           tbody.innerHTML = '';
 
+          const _esc = (v) => (typeof window.escapeHtml === 'function' ? window.escapeHtml(v) : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'));
+
           // Add primary account owner row dynamically from authenticated user's profile
           if (currentUserProfile && (currentUserProfile.name || currentUserProfile.email)) {
             const ownerName = currentUserProfile.name || '';
@@ -1055,10 +1057,10 @@
             ownerRow.innerHTML = `
               <td class="py-2.5 px-3 font-semibold text-slate-900">
                 <div class="flex items-center gap-2">
-                  <span class="w-6 h-6 rounded-full bg-red-100 text-red-700 flex items-center justify-center font-bold text-[10px]">${ownerInitials}</span>
+                  <span class="w-6 h-6 rounded-full bg-red-100 text-red-700 flex items-center justify-center font-bold text-[10px]">${_esc(ownerInitials)}</span>
                   <div>
-                    <div>${ownerName ? ownerName + ' (You)' : '(You)'}</div>
-                    <div class="text-[11px] text-slate-400">${ownerEmail}</div>
+                    <div>${ownerName ? _esc(ownerName) + ' (You)' : '(You)'}</div>
+                    <div class="text-[11px] text-slate-400">${_esc(ownerEmail)}</div>
                   </div>
                 </div>
               </td>
@@ -1074,23 +1076,26 @@
           if (data.members && data.members.length > 0) {
             data.members.forEach(m => {
               const tr = document.createElement('tr');
+              const memberInitials = (m.name || m.invited_email || '--').substring(0, 2).toUpperCase();
               tr.innerHTML = `
                 <td class="py-2.5 px-3 font-medium text-slate-900">
                   <div class="flex items-center gap-2">
-                    <span class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-[10px]">${(m.name || m.invited_email).substring(0, 2).toUpperCase()}</span>
+                    <span class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-[10px]">${_esc(memberInitials)}</span>
                     <div>
-                      <div>${m.name || 'Dispatcher'}</div>
-                      <div class="text-[11px] text-slate-500">${m.invited_email}</div>
+                      <div>${_esc(m.name || 'Dispatcher')}</div>
+                      <div class="text-[11px] text-slate-500">${_esc(m.invited_email)}</div>
                     </div>
                   </div>
                 </td>
-                <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700">${m.role}</span></td>
+                <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700">${_esc(m.role)}</span></td>
                 <td class="py-2.5 px-3"><span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Active</span></td>
-                <td class="py-2.5 px-3 text-slate-500">${new Date(m.created_at).toLocaleDateString()}</td>
+                <td class="py-2.5 px-3 text-slate-500">${_esc(new Date(m.created_at).toLocaleDateString())}</td>
                 <td class="py-2.5 px-3 text-right">
-                  <button type="button" onclick="revokeTeamMember('${m.id}')" class="text-red-600 hover:text-red-800 font-semibold text-[11px] cursor-pointer">Revoke</button>
+                  <button type="button" class="btn-revoke-member text-red-600 hover:text-red-800 font-semibold text-[11px] cursor-pointer">Revoke</button>
                 </td>
               `;
+              const revokeBtn = tr.querySelector('.btn-revoke-member');
+              if (revokeBtn) revokeBtn.addEventListener('click', () => revokeTeamMember(m.id));
               tbody.appendChild(tr);
             });
           }
